@@ -1,0 +1,15 @@
+# Data
+data/raw/stories.csv
+!data/raw/.gitkeep
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+env/
+venv/
+
+# Testing & Tooling
+.pytest_cache/
+.ruff_cache/

@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>HN Frontpage Predictor</title>
+  <style>
+    body {
+      background-color: #f6f6ef;
+      color: #222222;
+      font-family: Verdana, Geneva, sans-serif;
+      margin: 0;
+      padding: 24px;
+    }
+
+    .container {
+      max-width: 680px;
+      margin: 0 auto;
+      background: #ffffff;
+      border: 1px solid #d3d3d3;
+      padding: 24px;
+    }
+
+    .header-bar {
+      background-color: #ff6600;
+      padding: 10px 14px;
+      margin: -24px -24px 20px -24px;
+    }
+
+    h1 {
+      font-size: 1.35rem;
+      margin: 0;
+      color: #222222;
+      font-weight: bold;
+    }
+
+    .subtitle {
+      font-size: 0.9rem;
+      color: #333333;
+      margin-top: 4px;
+    }
+
+    .field {
+      margin-bottom: 16px;
+    }
+
+    label {
+      display: block;
+      font-size: 0.95rem;
+      font-weight: bold;
+      margin-bottom: 5px;
+    }
+
+    .hint {
+      font-size: 0.8rem;
+      font-weight: normal;
+      color: #666666;
+    }
+
+    input[type="text"],
+    input[type="url"],
+    input[type="number"] {
+      width: 100%;
+      padding: 8px 10px;
+      font-size: 1rem;
+      border: 1px solid #999999;
+      box-sizing: border-box;
+      font-family: inherit;
+    }
+
+    .row {
+      display: flex;
+      gap: 12px;
+    }
+
+    .row .field {
+      flex: 1;
+    }
+
+    button {
+      background-color: #ff6600;
+      color: #000000;
+      border: 1px solid #cc5200;
+      font-size: 1rem;
+      font-weight: bold;
+      padding: 10px 18px;
+      cursor: pointer;
+    }
+
+    button:hover {
+      background-color: #e65c00;
+    }
+
+    button:disabled {
+      background-color: #cccccc;
+      border-color: #aaaaaa;
+      cursor: not-allowed;
+    }
+
+    #error-box {
+      display: none;
+      margin-top: 16px;
+      padding: 10px;
+      background: #ffe6e6;
+      border: 1px solid #cc0000;
+      color: #990000;
+      font-size: 0.9rem;
+    }
+
+    #results-box {
+      display: none;
+      margin-top: 24px;
+      padding-top: 20px;
+      border-top: 2px solid #e0e0e0;
+    }
+
+    .result-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 8px;
+    }
+
+    .score-label {
+      font-size: 1rem;
+      color: #555555;
+    }
+
+    .score-value {
+      font-size: 2.8rem;
+      font-weight: bold;
+      color: #000000;
+    }
+
+    .verdict-text {
+      font-size: 1.25rem;
+      font-weight: bold;
+      text-transform: uppercase;
+    }
+
+    .meter {
+      height: 20px;
+      background-color: #dddddd;
+      border: 1px solid #bbbbbb;
+      margin: 10px 0;
+      width: 100%;
+      box-sizing: border-box;
+    }
+
+    .meter-bar {
+      height: 100%;
+      width: 0%;
+      background-color: #cc0000;
+    }
+
+    .interpretation {
+      margin-top: 14px;
+      padding: 12px 14px;
+      background: #f6f6ef;
+      border-left: 4px solid #ff6600;
+      font-size: 1rem;
+      line-height: 1.6;
+      color: #222222;
+    }
+
+    .footer-note {
+      margin-top: 12px;
+      font-size: 0.8rem;
+      color: #777777;
+      display: flex;
+      justify-content: space-between;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="container">
+    <div class="header-bar">
+      <h1>Hacker News Front Page Predictor</h1>
+      <div class="subtitle">Predicts if a submission reaches &ge; 50 points based on title and metadata</div>
+    </div>
+
+    <form id="predict-form" onsubmit="event.preventDefault(); submitPrediction();">
+      <div class="field">
+        <label for="title">Title <span class="hint">(required, 1–300 chars)</span></label>
+        <input type="text" id="title" required maxlength="300" placeholder="e.g. Show HN: A small tool written in Go">
+      </div>
+
+      <div class="row">
+        <div class="field" style="flex: 2;">
+          <label for="url">URL <span class="hint">(optional, leave blank for Ask HN)</span></label>
+          <input type="url" id="url" placeholder="https://example.com/post">
+        </div>
+
+        <div class="field" style="flex: 1;">
+          <label for="hour">Hour UTC <span class="hint">(0–23, optional)</span></label>
+          <input type="number" id="hour" min="0" max="23" placeholder="Current">
+        </div>
+      </div>
+
+      <div>
+        <button type="submit" id="submit-btn">Predict</button>
+      </div>
+    </form>
+
+    <div id="error-box"></div>
+
+    <div id="results-box">
+      <div class="result-row">
+        <div>
+          <div class="score-label">Model score</div>
+          <div id="score-text" class="score-value">0.0%</div>
+        </div>
+        <div id="verdict-label" class="verdict-text">UNLIKELY</div>
+      </div>
+
+      <div class="meter">
+        <div id="meter-fill" class="meter-bar"></div>
+      </div>
+
+      <div id="interpretation" class="interpretation">
+        <div>Scores <strong><span id="percentile-text">—</span></strong> of real submissions.</div>
+        <div>Posts scoring in this band actually reach the front page
+          <strong><span id="actual-rate">—</span> of the time</strong>
+          (<span id="lift-text">—</span> the <span id="base-rate-text">6.8%</span> base rate).</div>
+      </div>
+
+      <div class="footer-note">
+        <span id="calibration-note">Score ranks submissions; it is not a calibrated probability.</span>
+        <span id="model-tag">v0.1.0</span>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Reference distribution of model scores on the 8,000-row held-out test set,
+    // copied from models/metrics.json (test_score_quantiles / verdict_buckets).
+    // The model is fit with class_weight="balanced", so its output is a ranking score,
+    // not P(front page) — mean score is 0.258 against a true base rate of 0.068.
+    // These let the UI report what a score actually means instead of implying calibration.
+    const SCORE_QUANTILES = [
+      0.0073, 0.0566, 0.0761, 0.0944, 0.1122, 0.1282, 0.1444, 0.1623, 0.1805,
+      0.1996, 0.2178, 0.2378, 0.2615, 0.2876, 0.3129, 0.3432, 0.3838, 0.4351,
+      0.5013, 0.6085, 0.9718
+    ];
+    const BASE_RATE = 0.067625;
+    const BAND_ACTUAL_RATE = {
+      unlikely: 0.0314,
+      borderline: 0.0667,
+      likely: 0.1324
+    };
+
+    // Percentile of a score within the reference distribution, linearly interpolated
+    // between the 5-point quantile cuts.
+    function scorePercentile(score) {
+      if (score <= SCORE_QUANTILES[0]) return 0;
+      for (let i = 1; i < SCORE_QUANTILES.length; i++) {
+        if (score <= SCORE_QUANTILES[i]) {
+          const lo = SCORE_QUANTILES[i - 1];
+          const hi = SCORE_QUANTILES[i];
+          const frac = hi > lo ? (score - lo) / (hi - lo) : 0;
+          return (i - 1 + frac) * 5;
+        }
+      }
+      return 100;
+    }
+
+    async function submitPrediction() {
+      const titleInput = document.getElementById('title');
+      const urlInput = document.getElementById('url');
+      const hourInput = document.getElementById('hour');
+      const submitBtn = document.getElementById('submit-btn');
+      const errorBox = document.getElementById('error-box');
+      const resultsBox = document.getElementById('results-box');
+      const scoreText = document.getElementById('score-text');
+      const verdictLabel = document.getElementById('verdict-label');
+      const meterFill = document.getElementById('meter-fill');
+      const modelTag = document.getElementById('model-tag');
+
+      const title = titleInput.value.trim();
+      if (!title) {
+        errorBox.textContent = 'Please enter a title.';
+        errorBox.style.display = 'block';
+        return;
+      }
+
+      errorBox.style.display = 'none';
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Predicting...';
+
+      const payload = {
+        title: title,
+        url: urlInput.value.trim() || null,
+        hour_utc: hourInput.value !== '' ? parseInt(hourInput.value, 10) : null
+      };
+
+      try {
+        const res = await fetch('/predict', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          throw new Error(data.detail || 'Prediction request failed with status ' + res.status);
+        }
+
+        const data = await res.json();
+        const pct = (data.probability * 100).toFixed(1);
+
+        scoreText.textContent = pct + '%';
+        modelTag.textContent = 'Model v' + data.model_version;
+        meterFill.style.width = Math.min(Math.max(data.probability * 100, 2), 100) + '%';
+
+        // Report what the score means: where it ranks, and the real front-page rate
+        // for that band. Both come from the held-out test set, not from the raw score.
+        const rank = scorePercentile(data.probability);
+        document.getElementById('percentile-text').textContent =
+          'higher than ' + rank.toFixed(0) + '%';
+
+        const actual = BAND_ACTUAL_RATE[data.verdict];
+        document.getElementById('actual-rate').textContent = (actual * 100).toFixed(1) + '%';
+        document.getElementById('base-rate-text').textContent = (BASE_RATE * 100).toFixed(1) + '%';
+        const lift = actual / BASE_RATE;
+        document.getElementById('lift-text').textContent =
+          (lift >= 0.95 && lift <= 1.05) ? 'about' : lift.toFixed(1) + 'x';
+
+        if (data.verdict === 'likely') {
+          verdictLabel.textContent = 'Likely (score ≥ 0.40)';
+          verdictLabel.style.color = '#1b7829';
+          meterFill.style.backgroundColor = '#1b7829';
+        } else if (data.verdict === 'borderline') {
+          verdictLabel.textContent = 'Borderline (score 0.15–0.40)';
+          verdictLabel.style.color = '#b36200';
+          meterFill.style.backgroundColor = '#b36200';
+        } else {
+          verdictLabel.textContent = 'Unlikely (score < 0.15)';
+          verdictLabel.style.color = '#a80000';
+          meterFill.style.backgroundColor = '#a80000';
+        }
+
+        resultsBox.style.display = 'block';
+      } catch (err) {
+        errorBox.textContent = err.message;
+        errorBox.style.display = 'block';
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Predict';
+      }
+    }
+  </script>
+</body>
+</html>
