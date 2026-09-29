@@ -230,6 +230,28 @@
         <span id="model-tag">v0.1.0</span>
       </div>
     </div>
+
+    <!-- Step 5: Model Evaluation History Chart -->
+    <div id="history-section" style="margin-top: 32px; padding-top: 20px; border-top: 2px solid #e0e0e0;">
+      <div style="display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px; margin-bottom: 10px;">
+        <h2 style="font-size: 1.15rem; margin: 0; color: #222222; font-weight: bold;">Evaluation History (Average Precision)</h2>
+        <div style="font-size: 0.85rem; color: #333333; display: flex; gap: 14px; align-items: center; flex-wrap: wrap;">
+          <span><span style="display: inline-block; width: 14px; height: 3px; background: #2563eb; vertical-align: middle; margin-right: 4px;"></span> Champion</span>
+          <span><span style="display: inline-block; width: 14px; height: 3px; background: #ea580c; vertical-align: middle; margin-right: 4px;"></span> Challenger</span>
+          <span><span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #16a34a; vertical-align: middle; margin-right: 4px;"></span> Promoted</span>
+          <span><span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #64748b; vertical-align: middle; margin-right: 4px;"></span> Kept / Rejected</span>
+        </div>
+      </div>
+
+      <div style="position: relative;">
+        <svg id="history-svg" viewBox="0 0 630 250" width="100%" height="250" style="background: #ffffff; border: 1px solid #cccccc; display: block;"></svg>
+        <div id="chart-tooltip" style="display: none; position: absolute; background: #111111; color: #ffffff; padding: 6px 10px; font-size: 0.8rem; line-height: 1.4; border-radius: 3px; pointer-events: none; z-index: 10; max-width: 280px; box-shadow: 0 2px 6px rgba(0,0,0,0.2);"></div>
+      </div>
+      <div style="margin-top: 8px; font-size: 0.8rem; color: #666666; display: flex; justify-content: space-between;">
+        <span>Challenger promoted only when relative AP gain &ge; 1.0% over Champion on holdout window.</span>
+        <span id="history-count">Loading history...</span>
+      </div>
+    </div>
   </div>
 
   <script>
@@ -349,6 +371,208 @@
         submitBtn.textContent = 'Predict';
       }
     }
+
+    // Step 5: History chart SVG renderer (pure vanilla JS, no external libraries)
+    async function loadAndRenderHistory() {
+      const svg = document.getElementById('history-svg');
+      const countLabel = document.getElementById('history-count');
+      const tooltip = document.getElementById('chart-tooltip');
+
+      try {
+        const res = await fetch('/metrics/history');
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+
+        if (!Array.isArray(data) || data.length === 0) {
+          svg.innerHTML = '<text x="315" y="130" text-anchor="middle" font-size="14" fill="#666666">No evaluation history recorded yet.</text>';
+          countLabel.textContent = '0 evaluations';
+          return;
+        }
+
+        countLabel.textContent = data.length + (data.length === 1 ? ' evaluation run' : ' evaluation runs');
+        renderSvgChart(data, svg, tooltip);
+      } catch (err) {
+        svg.innerHTML = '<text x="315" y="130" text-anchor="middle" font-size="14" fill="#cc0000">Failed to load history: ' + err.message + '</text>';
+        countLabel.textContent = 'Error';
+      }
+    }
+
+    function renderSvgChart(data, svg, tooltip) {
+      const padLeft = 65;
+      const padRight = 35;
+      const padTop = 30;
+      const padBottom = 45;
+      const width = 630;
+      const height = 250;
+      const plotW = width - padLeft - padRight;
+      const plotH = height - padTop - padBottom;
+
+      // Extract all AP values to set Y-axis scale bounds
+      const allAps = [];
+      data.forEach(d => {
+        if (d.champion && typeof d.champion.average_precision === 'number') allAps.push(d.champion.average_precision);
+        if (d.challenger && typeof d.challenger.average_precision === 'number') allAps.push(d.challenger.average_precision);
+        if (d.baseline && typeof d.baseline.average_precision === 'number') allAps.push(d.baseline.average_precision);
+      });
+      if (allAps.length === 0) allAps.push(0.05, 0.15);
+
+      const minVal = Math.min(...allAps);
+      const maxVal = Math.max(...allAps);
+
+      let yMin = Math.max(0, Math.floor((minVal - 0.02) * 50) / 50);
+      let yMax = Math.ceil((maxVal + 0.02) * 50) / 50;
+      if (yMax <= yMin) {
+        yMin = Math.max(0, yMin - 0.04);
+        yMax = yMin + 0.1;
+      }
+
+      function getY(v) {
+        return padTop + plotH - ((v - yMin) / (yMax - yMin)) * plotH;
+      }
+
+      function getX(i) {
+        if (data.length <= 1) return padLeft + plotW / 2;
+        return padLeft + (i / (data.length - 1)) * plotW;
+      }
+
+      let svgContent = '';
+
+      // Y-axis grid lines and labels (5 steps)
+      const numYSteps = 4;
+      for (let s = 0; s <= numYSteps; s++) {
+        const val = yMin + (s / numYSteps) * (yMax - yMin);
+        const yPos = getY(val);
+
+        svgContent += `<line x1="${padLeft}" y1="${yPos}" x2="${padLeft + plotW}" y2="${yPos}" stroke="#e5e5e5" stroke-width="1" />`;
+        svgContent += `<text x="${padLeft - 10}" y="${yPos + 4}" text-anchor="end" font-size="12" font-weight="bold" fill="#333333">${val.toFixed(3)}</text>`;
+      }
+
+      // X and Y main axes
+      svgContent += `<line x1="${padLeft}" y1="${padTop + plotH}" x2="${padLeft + plotW}" y2="${padTop + plotH}" stroke="#444444" stroke-width="1.5" />`;
+      svgContent += `<line x1="${padLeft}" y1="${padTop}" x2="${padLeft}" y2="${padTop + plotH}" stroke="#444444" stroke-width="1.5" />`;
+      svgContent += `<text x="${padLeft}" y="${padTop - 10}" font-size="12" font-weight="bold" fill="#222222">Average Precision (PR-AUC)</text>`;
+
+      // Baseline dashed reference line from most recent entry
+      const latestBaseline = data[data.length - 1].baseline;
+      if (latestBaseline && typeof latestBaseline.average_precision === 'number') {
+        const bY = getY(latestBaseline.average_precision);
+        svgContent += `<line x1="${padLeft}" y1="${bY}" x2="${padLeft + plotW}" y2="${bY}" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="4,4" />`;
+        svgContent += `<text x="${padLeft + plotW - 6}" y="${bY - 4}" text-anchor="end" font-size="11" font-weight="bold" fill="#64748b">Baseline: ${latestBaseline.average_precision.toFixed(3)}</text>`;
+      }
+
+      // Draw series lines if more than 1 point
+      if (data.length > 1) {
+        let champPoints = [];
+        let challPoints = [];
+
+        data.forEach((d, i) => {
+          const x = getX(i);
+          if (d.champion && typeof d.champion.average_precision === 'number') {
+            champPoints.push(`${x},${getY(d.champion.average_precision)}`);
+          }
+          if (d.challenger && typeof d.challenger.average_precision === 'number') {
+            challPoints.push(`${x},${getY(d.challenger.average_precision)}`);
+          }
+        });
+
+        if (champPoints.length > 1) {
+          svgContent += `<polyline points="${champPoints.join(' ')}" fill="none" stroke="#2563eb" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />`;
+        }
+        if (challPoints.length > 1) {
+          svgContent += `<polyline points="${challPoints.join(' ')}" fill="none" stroke="#ea580c" stroke-width="3" stroke-dasharray="6,4" stroke-linecap="round" stroke-linejoin="round" />`;
+        }
+      }
+
+      // Data points and promotion dots
+      data.forEach((d, i) => {
+        const x = getX(i);
+        const dateStr = d.timestamp_utc ? d.timestamp_utc.slice(5, 10) : 'Run ' + (i + 1);
+
+        // X tick and label
+        svgContent += `<line x1="${x}" y1="${padTop + plotH}" x2="${x}" y2="${padTop + plotH + 5}" stroke="#444444" stroke-width="1.5" />`;
+        svgContent += `<text x="${x}" y="${padTop + plotH + 20}" text-anchor="middle" font-size="12" font-weight="bold" fill="#222222">${dateStr}</text>`;
+
+        const challAP = d.challenger ? d.challenger.average_precision : null;
+        const champAP = d.champion ? d.champion.average_precision : null;
+
+        // Champion marker
+        if (champAP !== null) {
+          const cy = getY(champAP);
+          svgContent += `<circle cx="${x}" cy="${cy}" r="4" fill="#2563eb" stroke="#ffffff" stroke-width="1.5" />`;
+        }
+
+        // Challenger marker styled by decision
+        if (challAP !== null) {
+          const cy = getY(challAP);
+          let dotColor = '#64748b';
+          let dotRadius = 5;
+
+          if (d.decision === 'promoted') {
+            dotColor = '#16a34a'; // Green dot for promotion
+            dotRadius = 7;
+          } else if (d.decision === 'seeded') {
+            dotColor = '#7c3aed';
+            dotRadius = 5;
+          }
+
+          const hoverText = `Date: ${d.timestamp_utc || ''}&#10;Decision: ${(d.decision || '').toUpperCase()}&#10;Challenger AP: ${challAP.toFixed(4)}&#10;Champion AP: ${champAP !== null ? champAP.toFixed(4) : 'N/A'}&#10;Reason: ${d.reason || ''}`;
+
+          svgContent += `
+            <g class="chart-point" data-idx="${i}" style="cursor: pointer;">
+              <circle cx="${x}" cy="${cy}" r="${dotRadius}" fill="${dotColor}" stroke="#ffffff" stroke-width="2">
+                <title>${hoverText}</title>
+              </circle>
+            </g>
+          `;
+
+          // If only 1 data point, print labels directly next to the point so it is immediately legible
+          if (data.length === 1) {
+            svgContent += `<text x="${x + 12}" y="${cy - 4}" font-size="12" font-weight="bold" fill="#111111">AP: ${challAP.toFixed(4)} (${(d.decision || '').toUpperCase()})</text>`;
+          }
+        }
+      });
+
+      svg.innerHTML = svgContent;
+
+      // Attach hover tooltip behavior
+      const points = svg.querySelectorAll('.chart-point');
+      const svgRect = svg.getBoundingClientRect;
+      points.forEach(pt => {
+        pt.addEventListener('mouseenter', e => {
+          const idx = parseInt(pt.getAttribute('data-idx'), 10);
+          const d = data[idx];
+          if (!d) return;
+
+          const chall = d.challenger ? d.challenger.average_precision.toFixed(4) : 'N/A';
+          const champ = d.champion ? d.champion.average_precision.toFixed(4) : 'N/A';
+
+          tooltip.innerHTML = `
+            <div style="font-weight: bold; border-bottom: 1px solid #444; padding-bottom: 3px; margin-bottom: 4px;">
+              ${d.timestamp_utc || 'Run ' + (idx + 1)} &bull; ${(d.decision || '').toUpperCase()}
+            </div>
+            <div><strong>Challenger AP:</strong> ${chall}</div>
+            <div><strong>Champion AP:</strong> ${champ}</div>
+            <div style="font-size: 0.75rem; color: #cccccc; margin-top: 3px;">${d.reason || ''}</div>
+          `;
+
+          tooltip.style.display = 'block';
+
+          // Position tooltip relative to svg container
+          const ptCircle = pt.querySelector('circle');
+          const cx = parseFloat(ptCircle.getAttribute('cx'));
+          const cy = parseFloat(ptCircle.getAttribute('cy'));
+          tooltip.style.left = Math.min(Math.max(cx - 70, 10), width - 200) + 'px';
+          tooltip.style.top = Math.max(cy - 75, 10) + 'px';
+        });
+
+        pt.addEventListener('mouseleave', () => {
+          tooltip.style.display = 'none';
+        });
+      });
+    }
+
+    // Load evaluation history when page initializes
+    window.addEventListener('DOMContentLoaded', loadAndRenderHistory);
   </script>
 </body>
 </html>

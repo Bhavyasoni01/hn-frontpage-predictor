@@ -212,3 +212,17 @@ def test_retrain_gate_and_history_schema(tmp_path: Path) -> None:
     history_data = json.loads(history_file.read_text(encoding="utf-8"))
     assert len(history_data) == 2
 
+
+def test_metrics_history_endpoint() -> None:
+    """Verify GET /metrics/history returns valid list with schema fields."""
+    with TestClient(app) as client:
+        res = client.get("/metrics/history")
+    assert res.status_code == 200
+    data = res.json()
+    assert isinstance(data, list)
+    if data:
+        assert "timestamp_utc" in data[0]
+        assert "challenger" in data[0]
+        assert "decision" in data[0]
+
+

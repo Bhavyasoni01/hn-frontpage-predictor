@@ -1,3 +1,4 @@
+import json
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
@@ -11,6 +12,7 @@ from sklearn.pipeline import Pipeline
 
 from src.config import (
     INDEX_HTML_PATH,
+    METRICS_HISTORY_PATH,
     MODEL_PATH,
     MODEL_VERSION,
     TITLE_MAX_LENGTH,
@@ -86,6 +88,20 @@ def index() -> FileResponse:
     if not INDEX_HTML_PATH.exists():
         raise HTTPException(status_code=404, detail="static/index.html not found")
     return FileResponse(INDEX_HTML_PATH, media_type="text/html")
+
+
+@app.get("/metrics/history")
+def get_metrics_history() -> list[dict[str, object]]:
+    """Return historical model evaluation records."""
+    if not METRICS_HISTORY_PATH.exists():
+        return []
+    try:
+        data = json.loads(METRICS_HISTORY_PATH.read_text(encoding="utf-8"))
+        if isinstance(data, list):
+            return data
+    except (json.JSONDecodeError, OSError):
+        pass
+    return []
 
 
 @app.post("/predict", response_model=PredictResponse)

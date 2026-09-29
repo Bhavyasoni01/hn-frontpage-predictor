@@ -1,0 +1,47 @@
+name: Weekly Retrain
+
+on:
+  schedule:
+    - cron: "0 4 * * 0"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  retrain:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Verify minimum dataset size
+        run: |
+          python -c "import pandas as pd; df = pd.read_csv('data/raw/stories.csv'); n = len(df); print(f'Dataset row count: {n}'); assert n >= 30000, f'Dataset has {n} rows, required minimum is 30000'"
+
+      - name: Run retrain and promotion gate
+        run: python -m src.retrain
+
+      - name: Commit and push model changes
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add models/
+          if git diff --staged --quiet; then
+            echo "No changes in models/ to commit."
+          else
+            DECISION=$(python -c "import json; h = json.load(open('models/metrics_history.json')); print('promoted' if h[-1]['decision'] == 'promoted' else 'kept champion')")
+            RUN_DATE=$(date -u +%Y-%m-%d)
+            git commit -m "retrain: ${DECISION} ${RUN_DATE}"
+            git push
+          fi
