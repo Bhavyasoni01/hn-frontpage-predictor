@@ -10,7 +10,9 @@ SAMPLE_STORIES_PATH: Path = DATA_SAMPLE_DIR / "stories_sample.csv"
 
 MODELS_DIR: Path = ROOT_DIR / "models"
 MODEL_PATH: Path = MODELS_DIR / "model.joblib"
+PREVIOUS_MODEL_PATH: Path = MODELS_DIR / "previous_model.joblib"
 METRICS_PATH: Path = MODELS_DIR / "metrics.json"
+METRICS_HISTORY_PATH: Path = MODELS_DIR / "metrics_history.json"
 
 STATIC_DIR: Path = ROOT_DIR / "static"
 INDEX_HTML_PATH: Path = STATIC_DIR / "index.html"
@@ -49,6 +51,7 @@ ASK_HN_DOMAIN: str = "ask_hn"
 LOGREG_MAX_ITER: int = 1000
 LOGREG_CLASS_WEIGHT: str = "balanced"
 TOP_K_PRECISION: int = 100
+PROMOTION_MIN_MARGIN: float = 0.01  # Require at least 1% relative AP gain to prevent churn
 
 FEATURE_COLS: list[str] = [
     "title",

@@ -1,4 +1,7 @@
 
+import json
+from pathlib import Path
+
 import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
@@ -9,12 +12,13 @@ from src.api import app
 from src.config import (
     FEATURE_COLS,
     LABEL_THRESHOLD_POINTS,
+    MODEL_VERSION,
     RANDOM_SEED,
     SAMPLE_STORIES_PATH,
     TRAIN_SPLIT_RATIO,
 )
 from src.features import build_features, build_pipeline
-from src.train import split_data
+from src.train import append_metrics_history, split_data
 
 
 @pytest.fixture
@@ -76,6 +80,33 @@ def test_pipeline_beats_baseline_on_average_precision(sample_data: pd.DataFrame)
     )
 
 
+def test_metrics_history_appends_without_losing_earlier_runs(tmp_path: Path) -> None:
+    """Verify each evaluation is appended to the history rather than overwriting it."""
+    history_path = tmp_path / "metrics_history.json"
+
+    first = {
+        "trained_on": "data/sample/stories_sample.csv",
+        "total_rows": 2000,
+        "train_rows": 1600,
+        "test_rows": 400,
+        "model": {"average_precision": 0.18},
+        "baseline_dummy": {"average_precision": 0.07},
+    }
+    second = {**first, "trained_on": "data/raw/stories.csv", "total_rows": 40000}
+
+    append_metrics_history(first, history_path)
+    history = append_metrics_history(second, history_path)
+
+    assert len(history) == 2
+    assert json.loads(history_path.read_text()) == history
+    assert history[0]["trained_on"] == "data/sample/stories_sample.csv"
+    assert history[1]["total_rows"] == 40000
+    assert history[0]["model"]["average_precision"] == 0.18
+    for entry in history:
+        assert entry["run_at"]
+        assert entry["model_version"] == MODEL_VERSION
+
+
 def test_predict_endpoint_returns_valid_probability() -> None:
     """Requirement 4: POST /predict returns a probability in [0, 1] for a known title."""
     payload = {
@@ -123,3 +154,61 @@ def test_health_check() -> None:
     data = response.json()
     assert data["status"] == "ok"
     assert data["model_loaded"] is True
+
+
+def test_retrain_gate_and_history_schema(tmp_path: Path) -> None:
+    """Verify promotion gate runs offline on sample data and produces expected history schema."""
+    from src.retrain import retrain_and_gate
+
+    model_file = tmp_path / "model.joblib"
+    prev_model_file = tmp_path / "previous_model.joblib"
+    metrics_file = tmp_path / "metrics.json"
+    history_file = tmp_path / "metrics_history.json"
+
+    # Run 1: No champion exists -> challenger promoted as initial champion
+    entry1 = retrain_and_gate(
+        data_path=SAMPLE_STORIES_PATH,
+        model_path=model_file,
+        previous_model_path=prev_model_file,
+        metrics_path=metrics_file,
+        history_path=history_file,
+        dry_run=False,
+    )
+    assert entry1["decision"] == "promoted"
+    assert model_file.exists()
+    assert history_file.exists()
+
+    expected_keys = {
+        "timestamp_utc",
+        "git_sha",
+        "model_version",
+        "n_rows_total",
+        "n_rows_train",
+        "n_rows_test",
+        "test_window_start_utc",
+        "test_window_end_utc",
+        "challenger",
+        "champion",
+        "baseline",
+        "base_rate",
+        "decision",
+        "reason",
+    }
+    assert expected_keys.issubset(entry1.keys())
+
+    # Run 2: Champion exists with same data/model -> challenger rejected (< 1% relative gain)
+    entry2 = retrain_and_gate(
+        data_path=SAMPLE_STORIES_PATH,
+        model_path=model_file,
+        previous_model_path=prev_model_file,
+        metrics_path=metrics_file,
+        history_path=history_file,
+        dry_run=False,
+    )
+    assert entry2["decision"] == "rejected"
+    assert "did not beat champion" in entry2["reason"]
+
+    # History should now have 2 entries
+    history_data = json.loads(history_file.read_text(encoding="utf-8"))
+    assert len(history_data) == 2
+

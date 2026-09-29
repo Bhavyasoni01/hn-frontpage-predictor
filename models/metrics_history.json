@@ -1,0 +1,54 @@
+[
+  {
+    "timestamp_utc": "2026-09-29T03:00:56Z",
+    "git_sha": "9661de5",
+    "model_version": "2026-09-29-9661de5",
+    "n_rows_total": 40000,
+    "n_rows_train": 32000,
+    "n_rows_test": 8000,
+    "test_window_start_utc": "2026-09-18T14:35:16Z",
+    "test_window_end_utc": "2026-09-27T02:09:10Z",
+    "challenger": {
+      "average_precision": 0.1271,
+      "roc_auc": 0.6615,
+      "precision_at_100": 0.22
+    },
+    "champion": {
+      "average_precision": 0.1271,
+      "roc_auc": 0.6615,
+      "precision_at_100": 0.22
+    },
+    "baseline": {
+      "average_precision": 0.0665
+    },
+    "base_rate": 0.0674,
+    "decision": "seeded",
+    "reason": "initial seed of existing champion model"
+  },
+  {
+    "timestamp_utc": "2026-09-29T03:37:02Z",
+    "git_sha": "9661de5",
+    "model_version": "2026-09-29-9661de5",
+    "n_rows_total": 40000,
+    "n_rows_train": 32000,
+    "n_rows_test": 8000,
+    "test_window_start_utc": "2026-09-18T14:35:16Z",
+    "test_window_end_utc": "2026-09-27T02:09:10Z",
+    "challenger": {
+      "average_precision": 0.1271,
+      "roc_auc": 0.6615,
+      "precision_at_100": 0.22
+    },
+    "champion": {
+      "average_precision": 0.1271,
+      "roc_auc": 0.6615,
+      "precision_at_100": 0.22
+    },
+    "baseline": {
+      "average_precision": 0.0665
+    },
+    "base_rate": 0.0674,
+    "decision": "rejected",
+    "reason": "challenger AP 0.1271 did not beat champion AP 0.1271 by >1% margin (relative gain: +0.00%)"
+  }
+]

@@ -1,5 +1,6 @@
 import argparse
 import json
+from datetime import datetime, timezone
 from pathlib import Path
 
 import joblib
@@ -10,8 +11,10 @@ from sklearn.metrics import average_precision_score, roc_auc_score
 
 from src.config import (
     LABEL_THRESHOLD_POINTS,
+    METRICS_HISTORY_PATH,
     METRICS_PATH,
     MODEL_PATH,
+    MODEL_VERSION,
     RANDOM_SEED,
     RAW_STORIES_PATH,
     SAMPLE_STORIES_PATH,
@@ -42,10 +45,38 @@ def split_data(
     return df.iloc[:cut].reset_index(drop=True), df.iloc[cut:].reset_index(drop=True)
 
 
+def append_metrics_history(
+    results: dict[str, object], history_path: Path = METRICS_HISTORY_PATH
+) -> list[dict[str, object]]:
+    history: list[dict[str, object]] = []
+    if history_path.exists():
+        loaded = json.loads(history_path.read_text())
+        if isinstance(loaded, list):
+            history = loaded
+
+    history.append(
+        {
+            "run_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "model_version": MODEL_VERSION,
+            "trained_on": results["trained_on"],
+            "total_rows": results["total_rows"],
+            "train_rows": results["train_rows"],
+            "test_rows": results["test_rows"],
+            "model": results["model"],
+            "baseline_dummy": results["baseline_dummy"],
+        }
+    )
+
+    history_path.parent.mkdir(parents=True, exist_ok=True)
+    history_path.write_text(json.dumps(history, indent=2))
+    return history
+
+
 def train_and_evaluate(
     input_path: Path,
     model_output_path: Path = MODEL_PATH,
     metrics_output_path: Path = METRICS_PATH,
+    history_output_path: Path = METRICS_HISTORY_PATH,
 ) -> dict[str, object]:
     df = pd.read_csv(input_path).dropna(subset=["points"]).reset_index(drop=True)
     train_df, test_df = split_data(df)
@@ -102,6 +133,7 @@ def train_and_evaluate(
     joblib.dump(pipeline, model_output_path)
     metrics_output_path.parent.mkdir(parents=True, exist_ok=True)
     metrics_output_path.write_text(json.dumps(results, indent=2))
+    history = append_metrics_history(results, history_output_path)
 
     base = model_metrics["base_positive_rate"]
     print(f"\n{input_path}: {len(train_df)} train / {len(test_df)} test rows\n")
@@ -115,7 +147,15 @@ def train_and_evaluate(
         print(f"{b['verdict']:<14}{share:>10.1%}{rate:>10.1%}{rate / base:>7.1f}x")
 
     print(f"\nmean score {y_proba.mean():.3f} vs base rate {base:.3f} (scores rank, not calibrated)")
-    print(f"saved {model_output_path} and {metrics_output_path}\n")
+
+    ap = model_metrics["average_precision"]
+    if len(history) > 1:
+        previous_ap = history[-2]["model"]["average_precision"]
+        print(f"history: {len(history)} runs, average_precision {previous_ap:.4f} -> {ap:.4f}")
+    else:
+        print(f"history: 1 run, average_precision {ap:.4f}")
+
+    print(f"saved {model_output_path}, {metrics_output_path}, {history_output_path}\n")
     return results
 
 
@@ -125,9 +165,10 @@ def main() -> None:
     parser.add_argument("--input", type=Path, default=default_input)
     parser.add_argument("--model-output", type=Path, default=MODEL_PATH)
     parser.add_argument("--metrics-output", type=Path, default=METRICS_PATH)
+    parser.add_argument("--history-output", type=Path, default=METRICS_HISTORY_PATH)
     args = parser.parse_args()
 
-    train_and_evaluate(args.input, args.model_output, args.metrics_output)
+    train_and_evaluate(args.input, args.model_output, args.metrics_output, args.history_output)
 
 
 if __name__ == "__main__":
