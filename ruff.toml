@@ -1,0 +1,6 @@
+# AGENTS.md asks for "ruff defaults, line length 100". E501 is not in ruff's
+# default rule set, so it has to be enabled for that second half to be enforced.
+line-length = 100
+
+[lint]
+extend-select = ["E501"]

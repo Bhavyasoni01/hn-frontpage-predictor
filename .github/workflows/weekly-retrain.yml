@@ -27,7 +27,13 @@ jobs:
 
       - name: Verify minimum dataset size
         run: |
-          python -c "import pandas as pd; df = pd.read_csv('data/raw/stories.csv'); n = len(df); print(f'Dataset row count: {n}'); assert n >= 30000, f'Dataset has {n} rows, required minimum is 30000'"
+          python - <<'PY'
+          import pandas as pd
+          rows = len(pd.read_csv("data/raw/stories.csv"))
+          print(f"dataset rows: {rows}")
+          if rows < 30000:
+              raise SystemExit(f"refusing to retrain on {rows} rows, need at least 30000")
+          PY
 
       - name: Run retrain and promotion gate
         run: python -m src.retrain
@@ -40,8 +46,10 @@ jobs:
           if git diff --staged --quiet; then
             echo "No changes in models/ to commit."
           else
-            DECISION=$(python -c "import json; h = json.load(open('models/metrics_history.json')); print('promoted' if h[-1]['decision'] == 'promoted' else 'kept champion')")
-            RUN_DATE=$(date -u +%Y-%m-%d)
-            git commit -m "retrain: ${DECISION} ${RUN_DATE}"
+            DECISION=$(jq -r '.[-1].decision' models/metrics_history.json)
+            if [ "$DECISION" != "promoted" ]; then
+              DECISION="kept champion"
+            fi
+            git commit -m "retrain: ${DECISION} $(date -u +%Y-%m-%d)"
             git push
           fi

@@ -240,6 +240,7 @@
           <span><span style="display: inline-block; width: 14px; height: 3px; background: #ea580c; vertical-align: middle; margin-right: 4px;"></span> Challenger</span>
           <span><span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #16a34a; vertical-align: middle; margin-right: 4px;"></span> Promoted</span>
           <span><span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #64748b; vertical-align: middle; margin-right: 4px;"></span> Kept / Rejected</span>
+          <span><span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #7c3aed; vertical-align: middle; margin-right: 4px;"></span> Training run</span>
         </div>
       </div>
 
@@ -247,9 +248,12 @@
         <svg id="history-svg" viewBox="0 0 630 250" width="100%" height="250" style="background: #ffffff; border: 1px solid #cccccc; display: block;"></svg>
         <div id="chart-tooltip" style="display: none; position: absolute; background: #111111; color: #ffffff; padding: 6px 10px; font-size: 0.8rem; line-height: 1.4; border-radius: 3px; pointer-events: none; z-index: 10; max-width: 280px; box-shadow: 0 2px 6px rgba(0,0,0,0.2);"></div>
       </div>
-      <div style="margin-top: 8px; font-size: 0.8rem; color: #666666; display: flex; justify-content: space-between;">
-        <span>Challenger promoted only when relative AP gain &ge; 1.0% over Champion on holdout window.</span>
-        <span id="history-count">Loading history...</span>
+      <div style="margin-top: 8px; font-size: 0.8rem; color: #666666;">
+        <div>Challenger promoted only when relative AP gain &ge; 1.0% over Champion on the holdout window.</div>
+        <div style="display: flex; justify-content: space-between; gap: 12px;">
+          <span>Each run is scored on its own newest-20% window, so champion and challenger are directly comparable only within a run, not across them.</span>
+          <span id="history-count" style="white-space: nowrap;">Loading history...</span>
+        </div>
       </div>
     </div>
   </div>
@@ -510,8 +514,8 @@
           if (d.decision === 'promoted') {
             dotColor = '#16a34a'; // Green dot for promotion
             dotRadius = 7;
-          } else if (d.decision === 'seeded') {
-            dotColor = '#7c3aed';
+          } else if (d.decision === 'seeded' || d.decision === 'trained') {
+            dotColor = '#7c3aed'; // Plain training run, no promotion gate applied
             dotRadius = 5;
           }
 
@@ -536,15 +540,16 @@
 
       // Attach hover tooltip behavior
       const points = svg.querySelectorAll('.chart-point');
-      const svgRect = svg.getBoundingClientRect;
       points.forEach(pt => {
-        pt.addEventListener('mouseenter', e => {
+        pt.addEventListener('mouseenter', () => {
           const idx = parseInt(pt.getAttribute('data-idx'), 10);
           const d = data[idx];
           if (!d) return;
 
-          const chall = d.challenger ? d.challenger.average_precision.toFixed(4) : 'N/A';
-          const champ = d.champion ? d.champion.average_precision.toFixed(4) : 'N/A';
+          const chall = d.challenger && typeof d.challenger.average_precision === 'number'
+            ? d.challenger.average_precision.toFixed(4) : 'N/A';
+          const champ = d.champion && typeof d.champion.average_precision === 'number'
+            ? d.champion.average_precision.toFixed(4) : 'N/A';
 
           tooltip.innerHTML = `
             <div style="font-weight: bold; border-bottom: 1px solid #444; padding-bottom: 3px; margin-bottom: 4px;">
@@ -557,12 +562,15 @@
 
           tooltip.style.display = 'block';
 
-          // Position tooltip relative to svg container
+          // Circle coordinates are in viewBox units but the SVG is sized in CSS
+          // pixels, so scale them before positioning the tooltip over the point.
           const ptCircle = pt.querySelector('circle');
-          const cx = parseFloat(ptCircle.getAttribute('cx'));
-          const cy = parseFloat(ptCircle.getAttribute('cy'));
-          tooltip.style.left = Math.min(Math.max(cx - 70, 10), width - 200) + 'px';
-          tooltip.style.top = Math.max(cy - 75, 10) + 'px';
+          const renderedWidth = svg.getBoundingClientRect().width;
+          const scale = renderedWidth / width;
+          const cx = parseFloat(ptCircle.getAttribute('cx')) * scale;
+          const cy = parseFloat(ptCircle.getAttribute('cy')) * scale;
+          tooltip.style.left = Math.min(Math.max(cx - 70, 6), Math.max(renderedWidth - 290, 6)) + 'px';
+          tooltip.style.top = Math.max(cy - 75, 6) + 'px';
         });
 
         pt.addEventListener('mouseleave', () => {

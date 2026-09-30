@@ -2,6 +2,10 @@
 data/raw/stories.csv
 !data/raw/.gitkeep
 
+# Rollback copy written on promotion; committing it would add ~1 MB of binary
+# to git history every time a challenger wins.
+models/previous_model.joblib
+
 # Python
 __pycache__/
 *.py[cod]
