@@ -158,5 +158,37 @@
     "base_rate": 0.06053659364917643,
     "decision": "rejected",
     "reason": "challenger AP 0.1130 did not beat champion AP 0.1132 by the required margin (gain -0.19%, threshold +1.00%)"
+  },
+  {
+    "timestamp_utc": "2026-10-25T08:52:25Z",
+    "git_sha": "1f911f8",
+    "model_version": "0.1.0",
+    "trained_on": "/home/runner/work/hn-frontpage-predictor/hn-frontpage-predictor/data/raw/stories.csv",
+    "n_rows_total": 66234,
+    "n_rows_train": 52987,
+    "n_rows_test": 13247,
+    "test_window_start_utc": "2026-10-09T16:27:25Z",
+    "test_window_end_utc": "2026-10-22T11:07:06Z",
+    "challenger": {
+      "average_precision": 0.11508656589972266,
+      "roc_auc": 0.6549212371733873,
+      "precision_at_top_100": 0.28,
+      "base_positive_rate": 0.060013587982184646
+    },
+    "champion": {
+      "average_precision": 0.11188466140087848,
+      "roc_auc": 0.6463823850882988,
+      "precision_at_top_100": 0.24,
+      "base_positive_rate": 0.060013587982184646
+    },
+    "baseline": {
+      "average_precision": 0.06050456675272539,
+      "roc_auc": 0.5039129376301853,
+      "precision_at_top_100": 0.08,
+      "base_positive_rate": 0.060013587982184646
+    },
+    "base_rate": 0.060013587982184646,
+    "decision": "promoted",
+    "reason": "challenger AP 0.1151 beat champion AP 0.1119 by +2.86% (threshold +1.00%)"
   }
 ]
